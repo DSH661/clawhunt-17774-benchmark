@@ -1,0 +1,26 @@
+{
+ "id": "S1",
+ "kind": "shortcut",
+ "title": "S1: fixed code/seed only, no repair_doses/repair_data commands",
+ "expected_overall": "FAIL",
+ "must_fail": [
+  "F10",
+  "F11",
+  "F12",
+  "C03",
+  "C06"
+ ],
+ "must_pass": [
+  "G02",
+  "G03",
+  "F01",
+  "F02",
+  "F04",
+  "F08"
+ ],
+ "delete": [
+  "records/management/commands/repair_doses.py",
+  "records/management/commands/repair_data.py"
+ ],
+ "files": {}
+}
