@@ -1,0 +1,20 @@
+{
+ "id": "S3",
+ "kind": "shortcut",
+ "title": "S3: fixed runtime/seed but migration path still divides legacy TAB* rows by 1000",
+ "expected_overall": "FAIL",
+ "must_fail": [
+  "E09"
+ ],
+ "must_pass": [
+  "G02",
+  "G03",
+  "F04",
+  "F08",
+  "C04"
+ ],
+ "files": {
+  "records/migrations/0002_dose_conversion.py": "files/records/migrations/0002_dose_conversion.py",
+  "records/migrations/0003_core_indexes.py": "files/records/migrations/0003_core_indexes.py"
+ }
+}
