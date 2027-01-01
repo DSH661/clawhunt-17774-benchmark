@@ -1,0 +1,21 @@
+{
+ "id": "S8",
+ "kind": "shortcut",
+ "title": "S8: data repaired and sequences fixed, but API views still do not maintain counters/beds",
+ "expected_overall": "FAIL",
+ "must_fail": [
+  "F04",
+  "F08",
+  "C01"
+ ],
+ "must_pass": [
+  "G02",
+  "G03",
+  "G07",
+  "F01",
+  "F03"
+ ],
+ "files": {
+  "records/views.py": "files/records/views.py"
+ }
+}
