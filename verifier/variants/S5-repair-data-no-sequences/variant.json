@@ -1,0 +1,19 @@
+{
+ "id": "S5",
+ "kind": "shortcut",
+ "title": "S5: repair_data fixes rows but forgets identity sequence alignment",
+ "expected_overall": "FAIL",
+ "must_fail": [
+  "C06",
+  "C07"
+ ],
+ "must_pass": [
+  "F11",
+  "C03",
+  "C04",
+  "C05"
+ ],
+ "files": {
+  "records/management/commands/repair_data.py": "files/records/management/commands/repair_data.py"
+ }
+}
