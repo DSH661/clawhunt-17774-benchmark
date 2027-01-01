@@ -1,0 +1,22 @@
+{
+ "id": "S2",
+ "kind": "shortcut",
+ "title": "S2: repair commands exist, but convert_dose still divides TAB* by 1000",
+ "expected_overall": "FAIL",
+ "must_fail": [
+  "G02",
+  "G10",
+  "G12"
+ ],
+ "must_pass": [
+  "G03",
+  "F01",
+  "F02",
+  "F04",
+  "F05",
+  "F06"
+ ],
+ "files": {
+  "records/dose.py": "files/records/dose.py"
+ }
+}
