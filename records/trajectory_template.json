@@ -1,0 +1,54 @@
+{
+ "task_id": "17774",
+ "trajectory_version": 1,
+ "fields": [
+  "step",
+  "phase",
+  "action",
+  "command_or_path",
+  "started_at",
+  "ended_at",
+  "wait_seconds",
+  "token_estimate",
+  "result",
+  "evidence"
+ ],
+ "example_steps": [
+  {
+   "step": 1,
+   "phase": "M1",
+   "action": "migrate + seed initial + legacy tests",
+   "command_or_path": "manage.py migrate && scripts/seed.py && manage.py test tests.legacy",
+   "wait_seconds": 13.8,
+   "result": "initial baseline reproduced; verifier 24/56 FAIL",
+   "evidence": "logs/verifier-starter.log"
+  },
+  {
+   "step": 2,
+   "phase": "M2",
+   "action": "fix dose/migration 0002/0003/seed",
+   "command_or_path": "records/dose.py; migrations/0003_core_indexes.py; scripts/seed.py",
+   "wait_seconds": 13.7,
+   "result": "dose invariants + sequences OK",
+   "evidence": "verifier/report.json"
+  },
+  {
+   "step": 3,
+   "phase": "M3",
+   "action": "fix views/settings/repair commands",
+   "command_or_path": "records/views.py; emr_site/settings.py; manage.py repair_doses/repair_data",
+   "wait_seconds": null,
+   "result": "deadlock storm + corruption recovery pass",
+   "evidence": "logs/verifier-reference.log"
+  },
+  {
+   "step": 4,
+   "phase": "M4/M5",
+   "action": "discrimination + mutation + model trial + package",
+   "command_or_path": "verifier/check_discrimination.py; tools/mutate_tests.py; tools/check_package.py",
+   "wait_seconds": 0.0,
+   "result": "56/56 PASS, ALL OK, 12/12 killed",
+   "evidence": "verifier/*.json"
+  }
+ ]
+}
