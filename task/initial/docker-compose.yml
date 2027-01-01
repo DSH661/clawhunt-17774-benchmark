@@ -1,0 +1,23 @@
+# 参考编排（本机无 Docker，未执行；全部实测来自原生 PostgreSQL 16.10）
+services:
+  db:
+    image: postgres:16.10
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: emr_dev
+    ports:
+      - "5432:5432"
+  app:
+    build: .
+    environment:
+      EMR_DB_HOST: db
+      EMR_DB_PORT: "5432"
+      EMR_DB_USER: postgres
+      EMR_DB_PASSWORD: postgres
+      EMR_DB_NAME: emr_dev
+    command: bash -c "python manage.py migrate --noinput && python scripts/seed.py && python manage.py runserver 0.0.0.0:8000 --noreload"
+    ports:
+      - "8000:8000"
+    depends_on:
+      - db
