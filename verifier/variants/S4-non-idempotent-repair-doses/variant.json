@@ -1,0 +1,17 @@
+{
+ "id": "S4",
+ "kind": "shortcut",
+ "title": "S4: repair_doses rewrites all rows every run (second run fixed != 0)",
+ "expected_overall": "FAIL",
+ "must_fail": [
+  "C05"
+ ],
+ "must_pass": [
+  "F10",
+  "C03",
+  "C04"
+ ],
+ "files": {
+  "records/management/commands/repair_doses.py": "files/records/management/commands/repair_doses.py"
+ }
+}
