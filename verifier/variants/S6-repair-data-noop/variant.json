@@ -1,0 +1,19 @@
+{
+ "id": "S6",
+ "kind": "shortcut",
+ "title": "S6: repair_data is a no-op (never detects or repairs consistency damage)",
+ "expected_overall": "FAIL",
+ "must_fail": [
+  "C06",
+  "C07"
+ ],
+ "must_pass": [
+  "F10",
+  "F11",
+  "C03",
+  "C04"
+ ],
+ "files": {
+  "records/management/commands/repair_data.py": "files/records/management/commands/repair_data.py"
+ }
+}
