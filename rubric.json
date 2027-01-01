@@ -1,0 +1,252 @@
+{
+ "task_id": "17774",
+ "scale": "yes/no",
+ "total": 30,
+ "categories": {
+  "功能": 14,
+  "定量": 10,
+  "视觉": 6
+ },
+ "items": [
+  {
+   "id": "R-F01",
+   "category": "功能",
+   "criterion": "TAB* 口服药换算后 dose == dose_mcg 且 unit == 'mg'",
+   "method": "独立 SQL 全表核对 records_medicationorder",
+   "evidence": "verifier/report.json G02",
+   "answer": "是"
+  },
+  {
+   "id": "R-F02",
+   "category": "功能",
+   "criterion": "非 TAB 药品换算后 dose == dose_mcg/1000 且 unit == 'mg'",
+   "method": "独立 SQL 全表核对",
+   "evidence": "verifier/report.json G03",
+   "answer": "是"
+  },
+  {
+   "id": "R-F03",
+   "category": "功能",
+   "criterion": "POST /api/patients 在 seed 后可成功注册并返回 201",
+   "method": "HTTP POST 实测 + 数据库持久化核对",
+   "evidence": "verifier/report.json F01",
+   "answer": "是"
+  },
+  {
+   "id": "R-F04",
+   "category": "功能",
+   "criterion": "POST /api/encounters 在 seed 后可成功创建活跃就诊",
+   "method": "HTTP POST 实测 + 数据库行核对",
+   "evidence": "verifier/report.json F02",
+   "answer": "是"
+  },
+  {
+   "id": "R-F05",
+   "category": "功能",
+   "criterion": "POST /api/encounters/<id>/medications 按正确规则换算并持久化",
+   "method": "HTTP POST TAB/INJ 两例 + oracle 对比",
+   "evidence": "verifier/report.json G10",
+   "answer": "是"
+  },
+  {
+   "id": "R-F06",
+   "category": "功能",
+   "criterion": "迁移 0002 对历史遗留行执行条件换算而非一律除以 1000",
+   "method": "隔离库 0001 -> 插入原始行 -> migrate 核对",
+   "evidence": "verifier/report.json E09",
+   "answer": "是"
+  },
+  {
+   "id": "R-F07",
+   "category": "功能",
+   "criterion": "repair_doses --check 能检测历史错误剂量且修复命令幂等",
+   "method": "模拟 500 行损坏后执行 --check/修复/二次修复",
+   "evidence": "verifier/report.json C03–C05",
+   "answer": "是"
+  },
+  {
+   "id": "R-F08",
+   "category": "功能",
+   "criterion": "repair_data 能修复患者计数、床位状态、closed_at 与序列且幂等",
+   "method": "模拟损坏 + 3 个序列回退后执行 --check/修复/二次修复",
+   "evidence": "verifier/report.json C06–C08",
+   "answer": "是"
+  },
+  {
+   "id": "R-F09",
+   "category": "功能",
+   "criterion": "入院自动出院目标床位原占床者及该患者旧 active，并维护冗余列",
+   "method": "遗留测试 test_14 + API 流程 + SQL 不变式",
+   "evidence": "verifier/report.json G/F/S02",
+   "answer": "是"
+  },
+  {
+   "id": "R-F10",
+   "category": "功能",
+   "criterion": "出院释放床位（清 current_encounter_id）并同步患者 active_encounter_id",
+   "method": "遗留测试 test_06 + SQL 不变式",
+   "evidence": "verifier/report.json S02/F04–F07",
+   "answer": "是"
+  },
+  {
+   "id": "R-F11",
+   "category": "功能",
+   "criterion": "8 并发入院/出院风暴无 5xx、无死锁、结束后不变式全部为 0",
+   "method": "8 线程 x 6 对真实 HTTP 请求",
+   "evidence": "verifier/report.json C01",
+   "answer": "是"
+  },
+  {
+   "id": "R-F12",
+   "category": "功能",
+   "criterion": "GET /api/ops/audit 返回 200 且 ok=true、四项 violations 全 0",
+   "method": "HTTP 实测（全量 1,244,984 医嘱）",
+   "evidence": "verifier/report.json F08/C02",
+   "answer": "是"
+  },
+  {
+   "id": "R-F13",
+   "category": "功能",
+   "criterion": "GET /api/ops/boom 返回 JSON 500 错误信封且不泄露堆栈",
+   "method": "HTTP 实测（DEBUG 默认关闭）",
+   "evidence": "verifier/report.json F09",
+   "answer": "是"
+  },
+  {
+   "id": "R-F14",
+   "category": "功能",
+   "criterion": "三条外键索引存在且患者就诊/医嘱列表查询计划走索引无 Seq Scan",
+   "method": "PostgreSQL 系统目录 + EXPLAIN (FORMAT JSON)",
+   "evidence": "verifier/report.json E01–E10",
+   "answer": "是"
+  },
+  {
+   "id": "R-Q01",
+   "category": "定量",
+   "criterion": "固定种子数据量精确为 25,000 患者 / 124,498 就诊 / 1,244,984 医嘱 / 80 床位",
+   "method": "独立 SQL count(*) 与 gen_data 一致",
+   "evidence": "verifier/report.json G01",
+   "answer": "是"
+  },
+  {
+   "id": "R-Q02",
+   "category": "定量",
+   "criterion": "参考解独立 verifier 通过 56/56 项，失败 0",
+   "method": "verifier/run_verifier.py 全量实测",
+   "evidence": "verifier/report.json",
+   "answer": "是"
+  },
+  {
+   "id": "R-Q03",
+   "category": "定量",
+   "criterion": "空提交 task/initial 独立 verifier 通过 24/56 项（32 项设计内失败）",
+   "method": "verifier/run_verifier.py 全量实测",
+   "evidence": "verifier/starter-report.json",
+   "answer": "是"
+  },
+  {
+   "id": "R-Q04",
+   "category": "定量",
+   "criterion": "ALT 第二套正确实现通过 56/56，S1–S8 每个至少 1 项失败且命中 must_fail",
+   "method": "verifier/check_discrimination.py 实测",
+   "evidence": "verifier/discrimination-report.json",
+   "answer": "是"
+  },
+  {
+   "id": "R-Q05",
+   "category": "定量",
+   "criterion": "12 个逻辑变异体全部 killed（alive=0）",
+   "method": "tools/mutate_tests.py 小规模实测",
+   "evidence": "verifier/mutation-report.json",
+   "answer": "是"
+  },
+  {
+   "id": "R-Q06",
+   "category": "定量",
+   "criterion": "14 条遗留契约测试参考解全部通过，initial 失败 6 条",
+   "method": "manage.py test tests.legacy 实测",
+   "evidence": "logs/legacy-tests.log",
+   "answer": "是"
+  },
+  {
+   "id": "R-Q07",
+   "category": "定量",
+   "criterion": "TAB 错误行数基线为 498,002（占全部 1,244,984 医嘱 40.0%）",
+   "method": "独立 SQL 统计 initial seed 结果",
+   "evidence": "task/docs/BASELINE.md",
+   "answer": "是"
+  },
+  {
+   "id": "R-Q08",
+   "category": "定量",
+   "criterion": "序列推进后 4 张表 nextval 均大于 max(id)",
+   "method": "verifier SQL 核对 pg_sequence 状态",
+   "evidence": "verifier/report.json F01–F03/C07",
+   "answer": "是"
+  },
+  {
+   "id": "R-Q09",
+   "category": "定量",
+   "criterion": "历史上限 drug_code 长度 24，长药名（如 TAB-HYDROCHLOROTHIAZIDE）可导入",
+   "method": "seed 全量实测 + 迁移 0001 检查",
+   "evidence": "task/docs/repro.md",
+   "answer": "是"
+  },
+  {
+   "id": "R-Q10",
+   "category": "定量",
+   "criterion": "全量 seed 与 56 项 verifier 端到端耗时在 logs 与 BENCHMARKS 中记录且可复现",
+   "method": "见 logs/verifier-reference.log、solution/BENCHMARKS.md",
+   "evidence": "solution/BENCHMARKS.md",
+   "answer": "是"
+  },
+  {
+   "id": "R-V01",
+   "category": "视觉",
+   "criterion": "README.md 清晰列出题包结构、结果速查与一分钟验证命令",
+   "method": "人工检查 README.md 长度与章节",
+   "evidence": "README.md",
+   "answer": "是"
+  },
+  {
+   "id": "R-V02",
+   "category": "视觉",
+   "criterion": "TASK.md 完整描述 API 契约、不变式、修复命令与禁止条款",
+   "method": "检查 TASK.md 结构与关键词",
+   "evidence": "task/TASK.md",
+   "answer": "是"
+  },
+  {
+   "id": "R-V03",
+   "category": "视觉",
+   "criterion": "repair_doses/repair_data 输出单行合法 JSON 且字段名与 TASK 一致",
+   "method": "解析命令 stdout JSON",
+   "evidence": "verifier/report.json F10/C03/C06",
+   "answer": "是"
+  },
+  {
+   "id": "R-V04",
+   "category": "视觉",
+   "criterion": "DESIGN.md 与 BENCHMARKS.md 可读呈现根因、修复与实测数字",
+   "method": "检查文件长度、章节与数字",
+   "evidence": "solution/DESIGN.md",
+   "answer": "是"
+  },
+  {
+   "id": "R-V05",
+   "category": "视觉",
+   "criterion": "rubric.md 与 rubric.json 逐项对应且明确是/否判定与证据",
+   "method": "脚本核对 30 项 id/category",
+   "evidence": "rubric.md",
+   "answer": "是"
+  },
+  {
+   "id": "R-V06",
+   "category": "视觉",
+   "criterion": "logs/ 保留原始输出（回归、判分、变异、试做、里程碑、复现）可追溯",
+   "method": "目录与文件内容检查",
+   "evidence": "logs/",
+   "answer": "是"
+  }
+ ]
+}

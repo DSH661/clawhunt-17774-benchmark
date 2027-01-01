@@ -1,0 +1,29 @@
+version = "1.0"
+
+[metadata]
+name = "emr-fault-diagnosis-recovery-17774"
+display_name = "医疗 EMR·故障诊断与恢复"
+task_id = "17774"
+source_order = "#08761"
+author_name = "EMR benchmark authors (W4)"
+difficulty = "hard"
+category = "fault-diagnosis-recovery"
+domain = "healthcare-emr"
+task_type = "harbor-ultra-long-horizon"
+tags = ["fault-diagnosis", "recovery", "postgresql", "django", "emr", "migrations", "concurrency", "data-repair", "ultra-long-horizon"]
+description = "Diagnose and recover a multi-fault production snapshot of a Django 5.2 + PostgreSQL 16 EMR platform (25k patients / 124,498 encounters / 1,244,984 medication orders / 80 beds): wrong dose conversion & migration, broken sequences, AB-BA admit/discharge deadlock, unsafe DEBUG/statement_timeout config, missing FK indexes, denormalized data inconsistency; deliver idempotent repair_doses/repair_data commands; 56-check independent verifier + 9 discrimination variants + 12 mutants."
+
+[verifier]
+entrypoint = "tests/test.sh"
+checks = 56
+timeout_seconds = 1200
+
+[environment]
+dockerfile = "environment/Dockerfile"
+image = "emr-benchmark-17774:latest"
+cpus = 4
+memory_mb = 4096
+storage_mb = 4096
+
+[agent]
+timeout_seconds = 28800
