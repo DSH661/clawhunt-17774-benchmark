@@ -1,0 +1,23 @@
+{
+ "task_id": "17774",
+ "seed": 20270301,
+ "counts": {
+  "full": {
+   "patients": 25000,
+   "encounters": 124498,
+   "medication_orders": 1244984,
+   "beds": 80
+  },
+  "small": {
+   "patients": 2500,
+   "encounters": 12433,
+   "medication_orders": 124340,
+   "beds": 80
+  }
+ },
+ "frozen_sha256": {
+  "tests/legacy/test_contracts.py": "24a06f84a33775da424c3f33991351dee077eda7908c997d62425ced552ad84b",
+  "scripts/gen_data.py": "e799ffd6631acd7066a4af31372704ede5227dcd04a121573488a4590a8dae60"
+ },
+ "legacy_test_count": 14
+}

@@ -1,0 +1,198 @@
+{
+ "scale": "small",
+ "total": 12,
+ "killed": 12,
+ "alive": 0,
+ "ok": true,
+ "note": "12 logic/contract mutants on reference; verifier run at EMR_VERIFY_SCALE=small",
+ "mutants": [
+  {
+   "id": "M01",
+   "file": "records/dose.py",
+   "description": "TAB* 也除以 1000（原缺陷复现）",
+   "expected_fail": "G02",
+   "killed": true,
+   "failed_ids": [
+    "C08",
+    "F10",
+    "G02",
+    "G10",
+    "G12",
+    "S02"
+   ],
+   "failed_count": 6,
+   "secs": 21.5
+  },
+  {
+   "id": "M02",
+   "file": "records/dose.py",
+   "description": "非 TAB 药品不除以 1000",
+   "expected_fail": "G03",
+   "killed": true,
+   "failed_ids": [
+    "F03",
+    "F10",
+    "G03",
+    "G10",
+    "S02"
+   ],
+   "failed_count": 5,
+   "secs": 21.8
+  },
+  {
+   "id": "M03",
+   "file": "records/dose.py",
+   "description": "单位写错为 mcg",
+   "expected_fail": "G04",
+   "killed": true,
+   "failed_ids": [
+    "C08",
+    "F10",
+    "G02",
+    "G03",
+    "G04",
+    "G10",
+    "S02"
+   ],
+   "failed_count": 7,
+   "secs": 21.9
+  },
+  {
+   "id": "M04",
+   "file": "scripts/seed.py",
+   "description": "患者 1 计数注水 +1（D1 不一致）",
+   "expected_fail": "F04",
+   "killed": true,
+   "failed_ids": [
+    "C01",
+    "C02",
+    "F04",
+    "F08",
+    "F11"
+   ],
+   "failed_count": 5,
+   "secs": 21.0
+  },
+  {
+   "id": "M05",
+   "file": "scripts/seed.py",
+   "description": "跳过 4 张表 identity 序列推进（F1）",
+   "expected_fail": "F01",
+   "killed": true,
+   "failed_ids": [
+    "C01",
+    "F01",
+    "F02",
+    "F03",
+    "F11",
+    "G10",
+    "G12"
+   ],
+   "failed_count": 7,
+   "secs": 19.8
+  },
+  {
+   "id": "M06",
+   "file": "scripts/seed.py",
+   "description": "床位 1 状态写错（D2）",
+   "expected_fail": "F05",
+   "killed": true,
+   "failed_ids": [
+    "F05",
+    "F08",
+    "F11"
+   ],
+   "failed_count": 3,
+   "secs": 21.0
+  },
+  {
+   "id": "M07",
+   "file": "scripts/seed.py",
+   "description": "不修复 discharged 的 closed_at=NULL（D3）",
+   "expected_fail": "F06",
+   "killed": true,
+   "failed_ids": [
+    "C01",
+    "C02",
+    "F06",
+    "F08",
+    "F11"
+   ],
+   "failed_count": 5,
+   "secs": 21.4
+  },
+  {
+   "id": "M08",
+   "file": "records/views.py",
+   "description": "出院不释放床位（F6）",
+   "expected_fail": "S02",
+   "killed": true,
+   "failed_ids": [
+    "C01",
+    "C02",
+    "C06",
+    "C07",
+    "S02"
+   ],
+   "failed_count": 5,
+   "secs": 21.8
+  },
+  {
+   "id": "M09",
+   "file": "records/views.py",
+   "description": "入院不同步患者计数/active（F6）",
+   "expected_fail": "S02",
+   "killed": true,
+   "failed_ids": [
+    "C01",
+    "C02",
+    "C08",
+    "F04",
+    "F08",
+    "F11",
+    "S02"
+   ],
+   "failed_count": 7,
+   "secs": 21.5
+  },
+  {
+   "id": "M10",
+   "file": "records/views.py",
+   "description": "入院不自动出院原占用/旧 active（F3/F6）",
+   "expected_fail": "S02",
+   "killed": true,
+   "failed_ids": [
+    "S02"
+   ],
+   "failed_count": 1,
+   "secs": 21.4
+  },
+  {
+   "id": "M11",
+   "file": "emr_site/settings.py",
+   "description": "DEBUG 硬编码 True（F4）",
+   "expected_fail": "F09",
+   "killed": true,
+   "failed_ids": [
+    "F09",
+    "R01"
+   ],
+   "failed_count": 2,
+   "secs": 21.2
+  },
+  {
+   "id": "M12",
+   "file": "records/management/commands/repair_doses.py",
+   "description": "repair_doses 对 TAB* 仍除以 1000",
+   "expected_fail": "F10",
+   "killed": true,
+   "failed_ids": [
+    "C04",
+    "C08",
+    "F10"
+   ],
+   "failed_count": 3,
+   "secs": 21.4
+  }
+ ]
+}

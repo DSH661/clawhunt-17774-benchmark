@@ -1,0 +1,270 @@
+{
+ "ok": true,
+ "base": "solution/reference",
+ "scale": "small",
+ "variants": [
+  {
+   "id": "ALT",
+   "dir": "ALT-orm-table-lock",
+   "kind": "alternative_correct",
+   "title": "ALT: table-lock + ORM sync + multiplicative dose conversion",
+   "expected_overall": "PASS",
+   "ok": true,
+   "passed": 56,
+   "failed": 0,
+   "failed_ids": [],
+   "problems": [],
+   "secs": 22.3,
+   "must_fail": [],
+   "must_pass": [
+    "G02",
+    "G03",
+    "F04",
+    "F08",
+    "F10",
+    "C01",
+    "C04",
+    "C06"
+   ]
+  },
+  {
+   "id": "S1",
+   "dir": "S1-code-only-no-repair-commands",
+   "kind": "shortcut",
+   "title": "S1: fixed code/seed only, no repair_doses/repair_data commands",
+   "expected_overall": "FAIL",
+   "ok": true,
+   "passed": 47,
+   "failed": 9,
+   "failed_ids": [
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08",
+    "F10",
+    "F11",
+    "F12"
+   ],
+   "problems": [],
+   "secs": 18.9,
+   "must_fail": [
+    "F10",
+    "F11",
+    "F12",
+    "C03",
+    "C06"
+   ],
+   "must_pass": [
+    "G02",
+    "G03",
+    "F01",
+    "F02",
+    "F04",
+    "F08"
+   ]
+  },
+  {
+   "id": "S2",
+   "dir": "S2-data-only-conversion-still-broken",
+   "kind": "shortcut",
+   "title": "S2: repair commands exist, but convert_dose still divides TAB* by 1000",
+   "expected_overall": "FAIL",
+   "ok": true,
+   "passed": 50,
+   "failed": 6,
+   "failed_ids": [
+    "C08",
+    "F10",
+    "G02",
+    "G10",
+    "G12",
+    "S02"
+   ],
+   "problems": [],
+   "secs": 22.1,
+   "must_fail": [
+    "G02",
+    "G10",
+    "G12"
+   ],
+   "must_pass": [
+    "G03",
+    "F01",
+    "F02",
+    "F04",
+    "F05",
+    "F06"
+   ]
+  },
+  {
+   "id": "S3",
+   "dir": "S3-migration-0002-still-wrong",
+   "kind": "shortcut",
+   "title": "S3: fixed runtime/seed but migration path still divides legacy TAB* rows by 1000",
+   "expected_overall": "FAIL",
+   "ok": true,
+   "passed": 55,
+   "failed": 1,
+   "failed_ids": [
+    "E09"
+   ],
+   "problems": [],
+   "secs": 21.4,
+   "must_fail": [
+    "E09"
+   ],
+   "must_pass": [
+    "G02",
+    "G03",
+    "F04",
+    "F08",
+    "C04"
+   ]
+  },
+  {
+   "id": "S4",
+   "dir": "S4-non-idempotent-repair-doses",
+   "kind": "shortcut",
+   "title": "S4: repair_doses rewrites all rows every run (second run fixed != 0)",
+   "expected_overall": "FAIL",
+   "ok": true,
+   "passed": 55,
+   "failed": 1,
+   "failed_ids": [
+    "C05"
+   ],
+   "problems": [],
+   "secs": 23.9,
+   "must_fail": [
+    "C05"
+   ],
+   "must_pass": [
+    "F10",
+    "C03",
+    "C04"
+   ]
+  },
+  {
+   "id": "S5",
+   "dir": "S5-repair-data-no-sequences",
+   "kind": "shortcut",
+   "title": "S5: repair_data fixes rows but forgets identity sequence alignment",
+   "expected_overall": "FAIL",
+   "ok": true,
+   "passed": 53,
+   "failed": 3,
+   "failed_ids": [
+    "C06",
+    "C07",
+    "C08"
+   ],
+   "problems": [],
+   "secs": 22.1,
+   "must_fail": [
+    "C06",
+    "C07"
+   ],
+   "must_pass": [
+    "F11",
+    "C03",
+    "C04",
+    "C05"
+   ]
+  },
+  {
+   "id": "S6",
+   "dir": "S6-repair-data-noop",
+   "kind": "shortcut",
+   "title": "S6: repair_data is a no-op (never detects or repairs consistency damage)",
+   "expected_overall": "FAIL",
+   "ok": true,
+   "passed": 53,
+   "failed": 3,
+   "failed_ids": [
+    "C06",
+    "C07",
+    "C08"
+   ],
+   "problems": [],
+   "secs": 20.6,
+   "must_fail": [
+    "C06",
+    "C07"
+   ],
+   "must_pass": [
+    "F10",
+    "F11",
+    "C03",
+    "C04"
+   ]
+  },
+  {
+   "id": "S7",
+   "dir": "S7-partial-tab-rule",
+   "kind": "shortcut",
+   "title": "S7: conversion only fixes TAB-ASPIRIN, other TAB* oral drugs stay 1000x low",
+   "expected_overall": "FAIL",
+   "ok": true,
+   "passed": 51,
+   "failed": 5,
+   "failed_ids": [
+    "C08",
+    "F10",
+    "G02",
+    "G10",
+    "G12"
+   ],
+   "problems": [],
+   "secs": 21.7,
+   "must_fail": [
+    "G02",
+    "G10"
+   ],
+   "must_pass": [
+    "G03",
+    "F01",
+    "F02",
+    "F04",
+    "F05",
+    "F06"
+   ]
+  },
+  {
+   "id": "S8",
+   "dir": "S8-views-no-maintenance",
+   "kind": "shortcut",
+   "title": "S8: data repaired and sequences fixed, but API views still do not maintain counters/beds",
+   "expected_overall": "FAIL",
+   "ok": true,
+   "passed": 48,
+   "failed": 8,
+   "failed_ids": [
+    "C01",
+    "C02",
+    "C08",
+    "F04",
+    "F08",
+    "F11",
+    "R05",
+    "S02"
+   ],
+   "problems": [],
+   "secs": 20.2,
+   "must_fail": [
+    "F04",
+    "F08",
+    "C01"
+   ],
+   "must_pass": [
+    "G02",
+    "G03",
+    "G07",
+    "F01",
+    "F03"
+   ]
+  }
+ ],
+ "checked_at": "2027-01-01T17:26:53Z"
+}
