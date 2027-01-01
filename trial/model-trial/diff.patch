@@ -1,0 +1,706 @@
+diff --git a/emr_site/settings.py b/emr_site/settings.py
+index 7b980f8..acb23e5 100644
+--- a/emr_site/settings.py
++++ b/emr_site/settings.py
+@@ -1,18 +1,14 @@
+-"""安泰医疗 EMR 平台 settings（initial：生产故障快照版本）。
++"""安泰医疗 EMR 平台 settings（修复后）。
+ 
+-本文件是「2026-03 升级窗口」后的生产配置快照，包含两处配置故障（F4）：
+-  - DEBUG 被硬编码为 True（升级调试遗留），错误路径会泄露堆栈页；
+-  - DATABASES['default']['OPTIONS']['options'] 残留压测参数 statement_timeout=350（毫秒），
+-    使合法的重查询（如审计聚合）在线上被 PG 直接取消（"canceling statement due to statement timeout"）。
+-
+-修复方向：DEBUG 改为环境变量控制（默认关闭）；删除 statement_timeout 覆盖。
++- DEBUG 由 EMR_DEBUG 环境变量控制，默认关闭；
++- 不设置 statement_timeout 覆盖。
+ """
+ import os
+ from pathlib import Path
+ 
+ BASE_DIR = Path(__file__).resolve().parent.parent
+ SECRET_KEY = os.environ.get("EMR_SECRET_KEY", "dev-only-insecure-emr-key-change-me")
+-DEBUG = True  # F4 配置故障：升级窗口调试遗留，生产环境泄露堆栈
++DEBUG = os.environ.get("EMR_DEBUG", "").strip().lower() in ("1", "true", "yes", "on")
+ ALLOWED_HOSTS = ["*"]
+ INSTALLED_APPS = ["records"]
+ MIDDLEWARE = ["django.middleware.common.CommonMiddleware"]
+@@ -28,7 +24,6 @@ DATABASES = {
+         "HOST": os.environ.get("EMR_DB_HOST", "127.0.0.1"),
+         "PORT": os.environ.get("EMR_DB_PORT", "5432"),
+         "CONN_MAX_AGE": 0,
+-        "OPTIONS": {"options": "-c statement_timeout=350"},  # F4 配置故障：压测遗留
+     }
+ }
+ DEFAULT_AUTO_FIELD = "django.db.models.AutoField"
+diff --git a/records/dose.py b/records/dose.py
+index 478c766..8d2e608 100644
+--- a/records/dose.py
++++ b/records/dose.py
+@@ -1,22 +1,19 @@
+-"""剂量换算（F2 错误迁移/转换逻辑的根源所在）。
++"""剂量换算（修复后）。
+ 
+ 遗留系统（升级前）的药品剂量以单一整数字段 dose_mcg 存储，但历史数据并不一致：
+   - 药品代码以 'TAB' 开头的口服药，其 dose_mcg 里存的值**已经是 mg**（历史录入习惯）；
+   - 其余药品存的是微克（mcg）。
+ 
+-正确的换算规则应为：
++正确的换算规则：
+   dose = dose_mcg（TAB*，源值即 mg）
+   dose = dose_mcg / 1000（其余，mcg -> mg）
+ 且统一 unit='mg'。
+-
+-当前实现（2026-03 升级窗口由迁移 0002_dose_conversion 配套的换算脚本引入）把所有药品
+-一律除以 1000 —— 导致 TAB* 口服药的展示剂量被缩小 1000 倍。该错误同时存在于：
+-  - records/migrations/0002_dose_conversion.py（生产迁移，批量换算入口）；
+-  - scripts/seed.py 的导入换算步骤（本基准的确定性数据导入路径）。
+ """
+ from decimal import Decimal
+ 
+ 
+ def convert_dose(dose_mcg, drug_code):
+-    """把遗留源剂量换算为展示剂量（mg）。【有 BUG：TAB* 药品不应再除以 1000】"""
++    """把遗留源剂量换算为展示剂量（mg）。"""
++    if str(drug_code).startswith("TAB"):
++        return Decimal(dose_mcg), "mg"
+     return Decimal(dose_mcg) / Decimal(1000), "mg"
+diff --git a/records/management/__init__.py b/records/management/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/records/management/commands/__init__.py b/records/management/commands/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/records/management/commands/repair_data.py b/records/management/commands/repair_data.py
+new file mode 100644
+index 0000000..2603336
+--- /dev/null
++++ b/records/management/commands/repair_data.py
+@@ -0,0 +1,142 @@
++# -*- coding: utf-8 -*-
++"""幂等修复反规范化冗余列、出院关闭时间、多 active 与 identity 序列。"""
++import json
++
++from django.core.management.base import BaseCommand
++from django.db import connection
++
++TABLES = (
++    "records_patient",
++    "records_bed",
++    "records_encounter",
++    "records_medicationorder",
++)
++
++PATIENT_BAD = (
++    "p.encounter_count IS DISTINCT FROM "
++    "(SELECT COUNT(*) FROM records_encounter e WHERE e.patient_id = p.id) "
++    "OR p.active_encounter_id IS DISTINCT FROM "
++    "(SELECT MAX(e.id) FROM records_encounter e "
++    " WHERE e.patient_id = p.id AND e.status = 'active')"
++)
++
++BED_BAD = (
++    "b.status IS DISTINCT FROM (CASE WHEN EXISTS ("
++    " SELECT 1 FROM records_encounter e "
++    " WHERE e.bed_id = b.id AND e.status = 'active') "
++    " THEN 'occupied' ELSE 'free' END) "
++    "OR b.current_encounter_id IS DISTINCT FROM ("
++    " SELECT MAX(e.id) FROM records_encounter e "
++    " WHERE e.bed_id = b.id AND e.status = 'active')"
++)
++
++ENCOUNTER_BAD = (
++    "(e.status = 'active' AND e.closed_at IS NOT NULL) "
++    "OR (e.status = 'discharged' AND e.closed_at IS NULL) "
++    "OR (e.status = 'active' AND e.id <> ("
++    " SELECT MAX(e2.id) FROM records_encounter e2 "
++    " WHERE e2.patient_id = e.patient_id AND e2.status = 'active'))"
++)
++
++
++def _scalar(cur, sql, params=None):
++    cur.execute(sql, params or [])
++    return cur.fetchone()[0]
++
++
++def _sequence_violations(cur):
++    violations = []
++    for tbl in TABLES:
++        seq = _scalar(cur, "SELECT pg_get_serial_sequence(%s, 'id')", [tbl])
++        max_id = _scalar(cur, "SELECT COALESCE(MAX(id), 0) FROM " + tbl)
++        cur.execute("SELECT last_value, is_called FROM " + seq)
++        last_value, is_called = cur.fetchone()
++        next_value = last_value if not is_called else last_value + 1
++        if next_value <= max_id:
++            violations.append((tbl, seq, max_id))
++    return violations
++
++
++class Command(BaseCommand):
++    help = "Check or repair EMR consistency invariants and identity sequences."
++
++    def add_arguments(self, parser):
++        parser.add_argument("--check", action="store_true",
++                            help="Only report violations; exit 1 if any.")
++
++    def handle(self, *args, **options):
++        check = options["check"]
++        with connection.cursor() as cur:
++            patients = _scalar(
++                cur, "SELECT COUNT(*) FROM records_patient p WHERE " + PATIENT_BAD)
++            beds = _scalar(
++                cur, "SELECT COUNT(*) FROM records_bed b WHERE " + BED_BAD)
++            encounters = _scalar(
++                cur, "SELECT COUNT(*) FROM records_encounter e WHERE " + ENCOUNTER_BAD)
++            sequences = len(_sequence_violations(cur))
++
++            if check:
++                ok = (patients == 0 and beds == 0 and encounters == 0 and sequences == 0)
++                result = {"ok": ok, "patients": patients, "beds": beds,
++                          "encounters": encounters, "sequences": sequences}
++                print(json.dumps(result, separators=(",", ":")))
++                if not ok:
++                    raise SystemExit(1)
++                return
++
++            # 1) encounters: excess active -> discharged; missing close; active with close
++            encounters_fixed = encounters
++            if encounters:
++                cur.execute(
++                    "UPDATE records_encounter e SET status = 'discharged', "
++                    "closed_at = e.admit_at + INTERVAL '1 day', "
++                    "discharge_note = 'auto-discharged by repair' "
++                    "WHERE e.status = 'active' AND e.id <> ("
++                    " SELECT MAX(e2.id) FROM records_encounter e2 "
++                    " WHERE e2.patient_id = e.patient_id AND e2.status = 'active')"
++                )
++                cur.execute(
++                    "UPDATE records_encounter SET "
++                    "closed_at = admit_at + INTERVAL '1 day' "
++                    "WHERE status = 'discharged' AND closed_at IS NULL"
++                )
++                cur.execute(
++                    "UPDATE records_encounter SET closed_at = NULL "
++                    "WHERE status = 'active' AND closed_at IS NOT NULL"
++                )
++
++            # 2) patients: recompute redundancy from actual encounters
++            patients_fixed = 0
++            cur.execute(
++                "UPDATE records_patient p SET "
++                "encounter_count = (SELECT COUNT(*) FROM records_encounter e "
++                " WHERE e.patient_id = p.id), "
++                "active_encounter_id = (SELECT MAX(e.id) FROM records_encounter e "
++                " WHERE e.patient_id = p.id AND e.status = 'active') "
++                "WHERE " + PATIENT_BAD
++            )
++            patients_fixed = cur.rowcount
++
++            # 3) beds: recompute status/current from actual active encounters
++            cur.execute(
++                "UPDATE records_bed b SET "
++                "status = CASE WHEN EXISTS (SELECT 1 FROM records_encounter e "
++                " WHERE e.bed_id = b.id AND e.status = 'active') "
++                " THEN 'occupied' ELSE 'free' END, "
++                "current_encounter_id = (SELECT MAX(e.id) FROM records_encounter e "
++                " WHERE e.bed_id = b.id AND e.status = 'active') "
++                "WHERE " + BED_BAD
++            )
++            beds_fixed = cur.rowcount
++
++            # 4) identity sequences: nextval must be strictly greater than max(id)
++            sequence_violations = _sequence_violations(cur)
++            for tbl, seq, max_id in sequence_violations:
++                cur.execute("SELECT setval(pg_get_serial_sequence(%s, 'id'), %s, true)",
++                            [tbl, max(max_id, 1)])
++            sequences_fixed = len(sequence_violations)
++
++            result = {"ok": True, "patients_fixed": patients_fixed,
++                      "beds_fixed": beds_fixed, "encounters_fixed": encounters_fixed,
++                      "sequences_fixed": sequences_fixed}
++            print(json.dumps(result, separators=(",", ":")))
+diff --git a/records/management/commands/repair_doses.py b/records/management/commands/repair_doses.py
+new file mode 100644
+index 0000000..b13aae4
+--- /dev/null
++++ b/records/management/commands/repair_doses.py
+@@ -0,0 +1,53 @@
++# -*- coding: utf-8 -*-
++"""幂等修复历史用药医嘱剂量换算（TAB* 源值即 mg，其余 mcg/1000，unit='mg'）。"""
++import json
++
++from django.core.management.base import BaseCommand
++from django.db import connection
++
++EXPECTED = (
++    "CASE WHEN LEFT(drug_code, 3) = 'TAB' "
++    "THEN dose_mcg::numeric ELSE dose_mcg::numeric / 1000 END"
++)
++BAD_WHERE = (
++    "unit IS DISTINCT FROM 'mg' OR dose IS DISTINCT FROM (" + EXPECTED + ")"
++)
++
++
++class Command(BaseCommand):
++    help = "Check or repair medication dose conversion values."
++
++    def add_arguments(self, parser):
++        parser.add_argument("--check", action="store_true",
++                            help="Only report mismatches; exit 1 if any.")
++
++    def handle(self, *args, **options):
++        check = options["check"]
++        with connection.cursor() as cur:
++            cur.execute("SELECT COUNT(*) FROM records_medicationorder")
++            total = cur.fetchone()[0]
++            cur.execute("SELECT COUNT(*) FROM records_medicationorder WHERE " + BAD_WHERE)
++            mismatched = cur.fetchone()[0]
++
++            if check:
++                result = {"ok": mismatched == 0, "total": total, "mismatched": mismatched}
++                print(json.dumps(result, separators=(",", ":")))
++                if mismatched:
++                    raise SystemExit(1)
++                return
++
++            fixed = 0
++            if mismatched:
++                cur.execute(
++                    "UPDATE records_medicationorder "
++                    "SET dose = (" + EXPECTED + "), unit = 'mg' "
++                    "WHERE " + BAD_WHERE
++                )
++                fixed = cur.rowcount
++            cur.execute("SELECT COUNT(*) FROM records_medicationorder WHERE " + BAD_WHERE)
++            remaining = cur.fetchone()[0]
++            result = {"ok": remaining == 0, "fixed": fixed, "remaining": remaining,
++                      "total": total}
++            print(json.dumps(result, separators=(",", ":")))
++            if remaining:
++                raise SystemExit(1)
+diff --git a/records/migrations/0002_dose_conversion.py b/records/migrations/0002_dose_conversion.py
+index 022d1cd..f296a12 100644
+--- a/records/migrations/0002_dose_conversion.py
++++ b/records/migrations/0002_dose_conversion.py
+@@ -1,26 +1,21 @@
+ # -*- coding: utf-8 -*-
+-"""2026-03 升级窗口：遗留剂量字段 -> 展示剂量换算（错误迁移，F2 诊断证据）。
++"""2026-03 升级窗口：遗留剂量字段 -> 展示剂量换算（已修复）。
+ 
+-本迁移在升级窗口中被用于批量换算遗留系统的剂量数据；其逻辑与
+-records/dose.py（scripts/seed.py 导入路径所用）一致，且同样存在
+-「TAB* 口服药源值已是 mg，却再次除以 1000」的错误。
+-
+-修复方向：本迁移的换算规则必须与修正后的 records.dose.convert_dose 一致；
+-基准环境每次从空库重建，数据由 scripts/seed.py 导入，因此判分以导入后的
+-数据库状态为准（独立 verifier 直接核对全表剂量不变式）。
++TAB* 口服药源值已是 mg，直接取 dose_mcg；其余为 mcg，除以 1000；统一 unit='mg'。
+ """
+-from decimal import Decimal
+-
+ from django.db import migrations
+ 
+ 
+ def convert_dosages(apps, schema_editor):
+-    MedicationOrder = apps.get_model("records", "MedicationOrder")
+-    # 有缺陷的换算：所有药品一律除以 1000（TAB* 药品源值已是 mg，不应再除）
+-    for order in MedicationOrder.objects.all():
+-        order.dose = Decimal(order.dose_mcg) / Decimal(1000)
+-        order.unit = "mg"
+-        order.save(update_fields=["dose", "unit"])
++    with schema_editor.connection.cursor() as cur:
++        cur.execute("""
++            UPDATE records_medicationorder
++            SET dose = CASE
++                    WHEN LEFT(drug_code, 3) = 'TAB' THEN dose_mcg::numeric
++                    ELSE dose_mcg::numeric / 1000
++                END,
++                unit = 'mg'
++        """)
+ 
+ 
+ class Migration(migrations.Migration):
+diff --git a/records/migrations/0003_fk_indexes.py b/records/migrations/0003_fk_indexes.py
+new file mode 100644
+index 0000000..51960c6
+--- /dev/null
++++ b/records/migrations/0003_fk_indexes.py
+@@ -0,0 +1,40 @@
++# Generated by Django 5.2.20 on 2027-01-02 01:31
++
++from django.db import migrations, models
++
++
++def fix_historical_doses(apps, schema_editor):
++    """纠正历史上按错误规则落库的剂量（条件重算，幂等）。"""
++    expected = (
++        "CASE WHEN LEFT(drug_code, 3) = 'TAB' "
++        "THEN dose_mcg::numeric ELSE dose_mcg::numeric / 1000 END"
++    )
++    with schema_editor.connection.cursor() as cur:
++        cur.execute(
++            "UPDATE records_medicationorder "
++            "SET dose = (" + expected + "), unit = 'mg' "
++            "WHERE unit IS DISTINCT FROM 'mg' OR dose IS DISTINCT FROM (" + expected + ")"
++        )
++
++
++class Migration(migrations.Migration):
++
++    dependencies = [
++        ('records', '0002_dose_conversion'),
++    ]
++
++    operations = [
++        migrations.RunPython(fix_historical_doses, migrations.RunPython.noop),
++        migrations.AddIndex(
++            model_name='encounter',
++            index=models.Index(fields=['patient'], name='ix_encounter_patient'),
++        ),
++        migrations.AddIndex(
++            model_name='encounter',
++            index=models.Index(fields=['bed'], name='ix_encounter_bed'),
++        ),
++        migrations.AddIndex(
++            model_name='medicationorder',
++            index=models.Index(fields=['encounter'], name='ix_medorder_encounter'),
++        ),
++    ]
+diff --git a/records/models.py b/records/models.py
+index 064abd8..fc84df5 100644
+--- a/records/models.py
++++ b/records/models.py
+@@ -1,13 +1,4 @@
+-"""安泰医疗 EMR 数据模型（initial：生产故障快照版本）。
+-
+-故障标注：
+-  F5 索引缺失：三个外键列（Encounter.patient_id / Encounter.bed_id /
+-     MedicationOrder.encounter_id）在升级窗口中被建为「无索引外键」（db_index=False），
+-     对应热路径查询退化为全表扫描（Seq Scan）。
+-  F6 数据不一致（应用侧）：Patient.encounter_count / active_encounter_id、
+-     Bed.status / current_encounter_id 为反规范化冗余列，但当前视图代码不再维护它们
+-     （见 records/views.py），任何新入院/出院都会制造新的不一致。
+-"""
++"""安泰医疗 EMR 数据模型（修复后）。"""
+ from django.db import models
+ 
+ 
+@@ -16,8 +7,8 @@ class Patient(models.Model):
+     name = models.CharField(max_length=64)
+     gender = models.CharField(max_length=1)  # M / F
+     birth_date = models.DateField()
+-    encounter_count = models.IntegerField(default=0)          # 反规范化冗余（F6：视图不维护）
+-    active_encounter_id = models.IntegerField(null=True, blank=True)  # 反规范化冗余（F6）
++    encounter_count = models.IntegerField(default=0)
++    active_encounter_id = models.IntegerField(null=True, blank=True)
+     created_at = models.DateTimeField(auto_now_add=True)
+ 
+     class Meta:
+@@ -28,7 +19,7 @@ class Patient(models.Model):
+ class Bed(models.Model):
+     code = models.CharField(max_length=16, unique=True)
+     room = models.CharField(max_length=16)
+-    status = models.CharField(max_length=8, default="free")   # free | occupied（F6：视图维护有 bug）
++    status = models.CharField(max_length=8, default="free")   # free | occupied
+     current_encounter_id = models.IntegerField(null=True, blank=True)
+ 
+     class Meta:
+@@ -37,8 +28,8 @@ class Bed(models.Model):
+ 
+ 
+ class Encounter(models.Model):
+-    patient = models.ForeignKey("Patient", on_delete=models.CASCADE, db_index=False)  # F5
+-    bed = models.ForeignKey("Bed", on_delete=models.SET_NULL, null=True, blank=True, db_index=False)  # F5
++    patient = models.ForeignKey("Patient", on_delete=models.CASCADE, db_index=False)
++    bed = models.ForeignKey("Bed", on_delete=models.SET_NULL, null=True, blank=True, db_index=False)
+     admit_at = models.DateTimeField()
+     status = models.CharField(max_length=12, default="active")  # active | discharged
+     closed_at = models.DateTimeField(null=True, blank=True)
+@@ -49,14 +40,18 @@ class Encounter(models.Model):
+     class Meta:
+         db_table = "records_encounter"
+         ordering = ["-id"]
++        indexes = [
++            models.Index(fields=["patient"], name="ix_encounter_patient"),
++            models.Index(fields=["bed"], name="ix_encounter_bed"),
++        ]
+ 
+ 
+ class MedicationOrder(models.Model):
+-    encounter = models.ForeignKey("Encounter", on_delete=models.CASCADE, db_index=False)  # F5
++    encounter = models.ForeignKey("Encounter", on_delete=models.CASCADE, db_index=False)
+     drug_code = models.CharField(max_length=24)
+-    dose_mcg = models.IntegerField()  # 遗留源字段：TAB* 药品存的是 mg，其余存 mcg（见 records/dose.py）
+-    dose = models.DecimalField(max_digits=12, decimal_places=3)  # 换算后的展示剂量（mg）
+-    unit = models.CharField(max_length=4)  # 统一换算后应为 'mg'
++    dose_mcg = models.IntegerField()  # 遗留源字段：TAB* 药品存的是 mg，其余存 mcg
++    dose = models.DecimalField(max_digits=12, decimal_places=3)
++    unit = models.CharField(max_length=4)  # 统一换算后为 'mg'
+     ordered_at = models.DateTimeField()
+     administered_at = models.DateTimeField(null=True, blank=True)
+     status = models.CharField(max_length=12, default="pending")  # pending | administered | cancelled
+@@ -64,3 +59,6 @@ class MedicationOrder(models.Model):
+     class Meta:
+         db_table = "records_medicationorder"
+         ordering = ["id"]
++        indexes = [
++            models.Index(fields=["encounter"], name="ix_medorder_encounter"),
++        ]
+diff --git a/records/views.py b/records/views.py
+index 9cc19b0..666df06 100644
+--- a/records/views.py
++++ b/records/views.py
+@@ -26,7 +26,7 @@ HTTP 契约（响应字段与语义必须保持；详见 task/TASK.md）：
+ import datetime
+ import json
+ 
+-from django.db import connection
++from django.db import connection, transaction
+ from django.http import JsonResponse
+ 
+ from records.dose import convert_dose
+@@ -53,6 +53,44 @@ def method_not_allowed():
+     return err("method_not_allowed", "method not allowed", 405)
+ 
+ 
++def _advisory_lock():
++    with connection.cursor() as cur:
++        cur.execute("SELECT pg_advisory_xact_lock(17774)")
++
++
++def _sync_patients(ids):
++    ids = sorted({int(x) for x in ids if x is not None})
++    if not ids:
++        return
++    placeholders = ",".join(["%s"] * len(ids))
++    with connection.cursor() as cur:
++        cur.execute(
++            "UPDATE records_patient p SET "
++            "encounter_count = (SELECT COUNT(*) FROM records_encounter e WHERE e.patient_id = p.id), "
++            "active_encounter_id = (SELECT MAX(e.id) FROM records_encounter e "
++            "WHERE e.patient_id = p.id AND e.status = 'active') "
++            "WHERE p.id IN (" + placeholders + ")",
++            ids,
++        )
++
++
++def _sync_beds(ids):
++    ids = sorted({int(x) for x in ids if x is not None})
++    if not ids:
++        return
++    placeholders = ",".join(["%s"] * len(ids))
++    with connection.cursor() as cur:
++        cur.execute(
++            "UPDATE records_bed b SET "
++            "status = CASE WHEN EXISTS (SELECT 1 FROM records_encounter e "
++            "WHERE e.bed_id = b.id AND e.status = 'active') THEN 'occupied' ELSE 'free' END, "
++            "current_encounter_id = (SELECT MAX(e.id) FROM records_encounter e "
++            "WHERE e.bed_id = b.id AND e.status = 'active') "
++            "WHERE b.id IN (" + placeholders + ")",
++            ids,
++        )
++
++
+ def patient_item(p):
+     return {"id": p.id, "mrn": p.mrn, "name": p.name, "gender": p.gender,
+             "birth_date": p.birth_date.isoformat(), "encounter_count": p.encounter_count,
+@@ -166,30 +204,47 @@ def encounters_collection(request):
+     if not (isinstance(pid, int) and pid >= 1 and isinstance(department, str) and 0 < len(department) <= DEPT_MAX
+             and isinstance(doctor_id, int) and doctor_id >= 1):
+         return err("invalid_parameter", "patient_id/department/doctor_id required", 400)
+-    if not Patient.objects.filter(pk=pid).exists():
+-        return err("not_found", "patient not found", 404)
+-    bed = None
+-    if bed_id is not None:
+-        if not isinstance(bed_id, int) or bed_id < 1:
+-            return err("invalid_parameter", "bed_id must be a positive integer", 400)
+-        bed = Bed.objects.select_for_update().filter(pk=bed_id).first()  # 锁 B（F3：先床）
+-        if bed is None:
+-            return err("not_found", "bed not found", 404)
+-        if bed.status == "occupied" and bed.current_encounter_id:
+-            occupant = Encounter.objects.select_for_update().filter(  # 再锁 E（F3：后就诊）
+-                pk=bed.current_encounter_id).first()
+-            if occupant is not None and occupant.status == "active":
++    with transaction.atomic():
++        _advisory_lock()
++        if not Patient.objects.filter(pk=pid).exists():
++            return err("not_found", "patient not found", 404)
++        bed = None
++        if bed_id is not None:
++            if not isinstance(bed_id, int) or bed_id < 1:
++                return err("invalid_parameter", "bed_id must be a positive integer", 400)
++            bed = Bed.objects.select_for_update().filter(pk=bed_id).first()
++            if bed is None:
++                return err("not_found", "bed not found", 404)
++        ts = now()
++        affected_patients = {pid}
++        affected_beds = set()
++        if bed is not None:
++            affected_beds.add(bed.id)
++            occupants = list(Encounter.objects.select_for_update().filter(
++                bed_id=bed.id, status="active"))
++            for occupant in occupants:
+                 occupant.status = "discharged"
+-                occupant.closed_at = now()
++                occupant.closed_at = ts
+                 occupant.discharge_note = "auto-discharged by admission"
+                 occupant.save()
+-    enc = Encounter.objects.create(patient_id=pid, bed=bed, admit_at=now(), status="active",
+-                                   department=department, doctor_id=doctor_id)
+-    if bed is not None:
+-        bed.status = "occupied"
+-        bed.current_encounter_id = enc.id
+-        bed.save()
+-    # F6：未维护 Patient.encounter_count / active_encounter_id
++                affected_patients.add(occupant.patient_id)
++                if occupant.bed_id:
++                    affected_beds.add(occupant.bed_id)
++        other_actives = list(Encounter.objects.select_for_update().filter(
++            patient_id=pid, status="active"))
++        for old in other_actives:
++            old.status = "discharged"
++            old.closed_at = ts
++            old.discharge_note = "auto-discharged by admission"
++            old.save()
++            if old.bed_id:
++                affected_beds.add(old.bed_id)
++        enc = Encounter.objects.create(patient_id=pid, bed=bed, admit_at=ts, status="active",
++                                       department=department, doctor_id=doctor_id)
++        if bed is not None:
++            affected_beds.add(bed.id)
++        _sync_beds(affected_beds)
++        _sync_patients(affected_patients)
+     return _json({"encounter": encounter_item(enc)}, status=201)
+ 
+ 
+@@ -207,29 +262,27 @@ def encounter_detail(request, eid):
+ def encounter_discharge(request, eid):
+     if request.method != "POST":
+         return method_not_allowed()
+-    enc = Encounter.objects.select_for_update().filter(pk=eid).first()  # 锁 E（F3：先就诊）
+-    if enc is None:
+-        return err("not_found", "encounter not found", 404)
+-    note = ""
+-    try:
+-        body = json.loads(request.body.decode("utf-8") or "{}")
+-        if isinstance(body.get("note"), str):
+-            note = body["note"][:NOTE_MAX]
+-    except ValueError:
+-        pass
+-    if enc.status == "discharged":
+-        return _json({"encounter": encounter_item(enc), "already_discharged": True})
+-    enc.status = "discharged"
+-    enc.closed_at = now()
+-    enc.discharge_note = note
+-    enc.save()
+-    bed_id = enc.bed_id
+-    if bed_id:
+-        bed = Bed.objects.filter(pk=bed_id).first()
+-        if bed is not None:
+-            bed.status = "free"  # F6：未清 current_encounter_id；再锁 B（F3：后床位）
+-            bed.save()
+-    # F6：未维护 Patient.active_encounter_id
++    with transaction.atomic():
++        _advisory_lock()
++        enc = Encounter.objects.select_for_update().filter(pk=eid).first()
++        if enc is None:
++            return err("not_found", "encounter not found", 404)
++        note = ""
++        try:
++            body = json.loads(request.body.decode("utf-8") or "{}")
++            if isinstance(body, dict) and isinstance(body.get("note"), str):
++                note = body["note"][:NOTE_MAX]
++        except ValueError:
++            pass
++        if enc.status == "discharged":
++            return _json({"encounter": encounter_item(enc), "already_discharged": True})
++        enc.status = "discharged"
++        enc.closed_at = now()
++        enc.discharge_note = note
++        enc.save()
++        if enc.bed_id:
++            _sync_beds([enc.bed_id])
++        _sync_patients([enc.patient_id])
+     return _json({"encounter": encounter_item(enc)})
+ 
+ 
+diff --git a/scripts/seed.py b/scripts/seed.py
+index 930acaf..b3fb76a 100644
+--- a/scripts/seed.py
++++ b/scripts/seed.py
+@@ -58,44 +58,37 @@ def seed(npatients, seed_value=gen_data.SEED, truncate=True):
+         if truncate:
+             cur.execute("TRUNCATE records_medicationorder, records_encounter, records_bed, records_patient RESTART IDENTITY")
+ 
+-        # --- patients（counter / active_encounter_id 由就诊数据回填 + D1 损坏） ---
+-        def counter_of(p):
+-            c = counters[p]
+-            if p % 881 == 0:
+-                return c + 1
+-            if p % 883 == 0:
+-                return max(0, c - 1)
+-            if p % 887 == 0:
+-                return c + 2
+-            return c
+-
++        # --- patients（按真实就诊计数与 active_encounter_id 回填） ---
+         with cur.copy("COPY records_patient (id, mrn, name, gender, birth_date, encounter_count, active_encounter_id, created_at) FROM STDIN") as cp:
+             for r in gen_data.gen_patients(npatients, seed_value):
+                 p = r[0]
+-                cp.write_row((p, r[1], r[2], r[3], r[4].isoformat(), counter_of(p), active_ids[p],
++                cp.write_row((p, r[1], r[2], r[3], r[4].isoformat(), counters[p], active_ids[p],
+                               dt_str(r[7])))
+ 
+-        # --- beds（status / current_encounter_id 回填 + D2 损坏） ---
++        # --- beds（按真实 active 占用就诊回填） ---
++        active_by_bed = {}
++        for r in enc_rows:
++            if r[4] == "active" and r[2]:
++                active_by_bed[r[2]] = r[0]  # id 递增，保留最新 active
++
+         def bed_row(b):
+-            owner_p = (b * 7919) % npatients + 1
+-            owner_enc = active_ids[owner_p]
+-            if b % 4 == 0:
+-                return (b, "BED%03d" % b, gen_data.ROOMS[(b - 1) % len(gen_data.ROOMS)],
+-                        "occupied", bed_stale[b])  # D2：指向已出院就诊
+-            if b % 4 == 2:
++            if b in active_by_bed:
+                 return (b, "BED%03d" % b, gen_data.ROOMS[(b - 1) % len(gen_data.ROOMS)],
+-                        "free", None)  # D2：实际有 active 就诊占床
++                        "occupied", active_by_bed[b])
+             return (b, "BED%03d" % b, gen_data.ROOMS[(b - 1) % len(gen_data.ROOMS)],
+-                    "occupied", owner_enc)
++                    "free", None)
+ 
+         with cur.copy("COPY records_bed (id, code, room, status, current_encounter_id) FROM STDIN") as cp:
+             for b in range(1, gen_data.NBEDS + 1):
+                 cp.write_row(bed_row(b))
+ 
+-        # --- encounters ---
++        # --- encounters（D3 历史损坏：discharged 缺 closed_at -> admit_at + 1 天） ---
+         with cur.copy("COPY records_encounter (id, patient_id, bed_id, admit_at, status, closed_at, department, doctor_id, discharge_note) FROM STDIN") as cp:
+             for r in enc_rows:
+-                cp.write_row((r[0], r[1], r[2], dt_str(r[3]), r[4], dt_str(r[5]), r[6], r[7], r[8]))
++                closed = r[5]
++                if r[4] == "discharged" and closed is None:
++                    closed = r[3] + datetime.timedelta(days=1)
++                cp.write_row((r[0], r[1], r[2], dt_str(r[3]), r[4], dt_str(closed), r[6], r[7], r[8]))
+ 
+         # --- medication orders（F2：convert_dose 对 TAB* 药品错误换算） ---
+         with cur.copy("COPY records_medicationorder (id, encounter_id, drug_code, dose_mcg, dose, unit, ordered_at, administered_at, status) FROM STDIN") as cp:
+@@ -107,7 +100,13 @@ def seed(npatients, seed_value=gen_data.SEED, truncate=True):
+         cur.execute("ANALYZE records_bed")
+         cur.execute("ANALYZE records_encounter")
+         cur.execute("ANALYZE records_medicationorder")
+-        # 注：F1 故障 —— 这里缺少推进 identity 序列的 setval（参考解在此处修复）。
++        # 推进四张表 identity 序列到 max(id)，使 nextval 严格大于 max(id)
++        for tbl in ("records_patient", "records_bed", "records_encounter", "records_medicationorder"):
++            cur.execute(
++                "SELECT setval(pg_get_serial_sequence(%s, 'id'), "
++                "GREATEST(COALESCE((SELECT MAX(id) FROM " + tbl + "), 1), 1), true)",
++                (tbl,),
++            )
+     conn.commit()
+     conn.close()
+     secs = round(time.time() - t0, 1)

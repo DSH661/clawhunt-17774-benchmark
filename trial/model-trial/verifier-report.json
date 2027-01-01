@@ -1,0 +1,440 @@
+{
+ "policy": "b4-emr-fault-recovery-17774-v1",
+ "target": "C:/Users/17893/AppData/Local/Temp/opencode/build/17774/rework/workspace-final",
+ "scale": "full",
+ "fatal": null,
+ "summary": {
+  "total": 56,
+  "passed": 56,
+  "failed": 0,
+  "overall": "PASS",
+  "groups": {
+   "G": {
+    "passed": 12,
+    "failed": 0,
+    "total": 12
+   },
+   "E": {
+    "passed": 10,
+    "failed": 0,
+    "total": 10
+   },
+   "F": {
+    "passed": 12,
+    "failed": 0,
+    "total": 12
+   },
+   "R": {
+    "passed": 8,
+    "failed": 0,
+    "total": 8
+   },
+   "S": {
+    "passed": 6,
+    "failed": 0,
+    "total": 6
+   },
+   "C": {
+    "passed": 8,
+    "failed": 0,
+    "total": 8
+   }
+  }
+ },
+ "elapsed_seconds": 36.0,
+ "seed_seconds": 11.6,
+ "checks": [
+  {
+   "id": "G01",
+   "group": "G",
+   "title": "Seeded counts exact (patients/encounters/medications/beds)",
+   "ok": true,
+   "evidence": "counts=(25000, 124498, 1244984, 80) expected=(25000, 124498, 1244984, 80)"
+  },
+  {
+   "id": "G02",
+   "group": "G",
+   "title": "TAB* medication rows: dose == dose_mcg (mg) and unit == 'mg' (0 mismatches)",
+   "ok": true,
+   "evidence": "tab_bad=0 total=1244984"
+  },
+  {
+   "id": "G03",
+   "group": "G",
+   "title": "Non-TAB rows: dose == dose_mcg/1000 and unit == 'mg' (0 mismatches)",
+   "ok": true,
+   "evidence": "nontab_bad=0"
+  },
+  {
+   "id": "G04",
+   "group": "G",
+   "title": "Dose domain/unit invariant: all unit='mg', dose>0, dose_mcg>0",
+   "ok": true,
+   "evidence": "domain_bad=0"
+  },
+  {
+   "id": "G05",
+   "group": "G",
+   "title": "GET /api/patients page1 size20 matches independent SQL oracle",
+   "ok": true,
+   "evidence": "status=200 total=25000"
+  },
+  {
+   "id": "G06",
+   "group": "G",
+   "title": "GET /api/patients/<id> patient detail matches oracle",
+   "ok": true,
+   "evidence": "pid=101 status=200"
+  },
+  {
+   "id": "G07",
+   "group": "G",
+   "title": "GET /api/encounters/<id> (TAB meds encounter) matches oracle incl. doses",
+   "ok": true,
+   "evidence": "eid=4 status=200 med_count=11"
+  },
+  {
+   "id": "G08",
+   "group": "G",
+   "title": "GET /api/medications?encounter_id (TAB meds) matches oracle incl. doses",
+   "ok": true,
+   "evidence": "eid=4 total=11"
+  },
+  {
+   "id": "G09",
+   "group": "G",
+   "title": "GET /api/patients/<id>/encounters matches oracle (order + total)",
+   "ok": true,
+   "evidence": "pid=101 total=6"
+  },
+  {
+   "id": "G10",
+   "group": "G",
+   "title": "POST medication: TAB* 500 -> 500mg; INJ 250000 -> 250mg; persisted",
+   "ok": true,
+   "evidence": "statuses=201/201 mid=1244985/1244986"
+  },
+  {
+   "id": "G11",
+   "group": "G",
+   "title": "POST /api/medications/<id>/administer pending -> administered matches oracle",
+   "ok": true,
+   "evidence": "mid=2 status=200"
+  },
+  {
+   "id": "G12",
+   "group": "G",
+   "title": "GET encounter detail after new TAB/INJ orders matches oracle",
+   "ok": true,
+   "evidence": "eid=4 status=200"
+  },
+  {
+   "id": "E01",
+   "group": "E",
+   "title": "Catalog: valid index with leading column records_encounter(patient_id)",
+   "ok": true,
+   "evidence": "found=True"
+  },
+  {
+   "id": "E02",
+   "group": "E",
+   "title": "Catalog: valid index with leading column records_encounter(bed_id)",
+   "ok": true,
+   "evidence": "found=True"
+  },
+  {
+   "id": "E03",
+   "group": "E",
+   "title": "Catalog: valid index with leading column records_medicationorder(encounter_id)",
+   "ok": true,
+   "evidence": "found=True"
+  },
+  {
+   "id": "E04",
+   "group": "E",
+   "title": "EXPLAIN encounters by patient_id: index used, no Seq Scan on records_encounter",
+   "ok": true,
+   "evidence": "seq_on=None index=True"
+  },
+  {
+   "id": "E05",
+   "group": "E",
+   "title": "EXPLAIN medications by encounter_id: index used, no Seq Scan",
+   "ok": true,
+   "evidence": "seq_on=None index=True"
+  },
+  {
+   "id": "E06",
+   "group": "E",
+   "title": "EXPLAIN patient by primary key uses index (sanity)",
+   "ok": true,
+   "evidence": "index=True"
+  },
+  {
+   "id": "E07",
+   "group": "E",
+   "title": "EXPLAIN medication by primary key uses index (sanity)",
+   "ok": true,
+   "evidence": "index=True"
+  },
+  {
+   "id": "E08",
+   "group": "E",
+   "title": "Django model state matches migrations (`makemigrations --check --dry-run` rc=0)",
+   "ok": true,
+   "evidence": "rc=0 out=No changes detected"
+  },
+  {
+   "id": "E09",
+   "group": "E",
+   "title": "Migration path repairs legacy rows: 0001 + raw TAB/INJ rows + migrate -> 500mg/250mg",
+   "ok": true,
+   "evidence": "rows=[(1, '500.000', 'mg'), (2, '250.000', 'mg')]"
+  },
+  {
+   "id": "E10",
+   "group": "E",
+   "title": "All three FK indexes present & valid (summary)",
+   "ok": true,
+   "evidence": "patient=True bed=True encounter=True"
+  },
+  {
+   "id": "F01",
+   "group": "F",
+   "title": "POST /api/patients works after seed (sequence advanced; 201, id > max seeded, persisted)",
+   "ok": true,
+   "evidence": "status=201 id=25001 max_before=25000"
+  },
+  {
+   "id": "F02",
+   "group": "F",
+   "title": "POST /api/encounters works after seed (201, id > max seeded, active row persisted)",
+   "ok": true,
+   "evidence": "status=201 id=124499 max_before=124498 patient=25001"
+  },
+  {
+   "id": "F03",
+   "group": "F",
+   "title": "POST medication order works after seed (201, id > max seeded, correct dose persisted)",
+   "ok": true,
+   "evidence": "status=201 id=1244987 max_before=1244986"
+  },
+  {
+   "id": "F04",
+   "group": "F",
+   "title": "Patient consistency invariant: encounter_count & active_encounter_id exact (0 violations)",
+   "ok": true,
+   "evidence": "violations=0"
+  },
+  {
+   "id": "F05",
+   "group": "F",
+   "title": "Bed state invariant: status/current_encounter_id consistent with active encounters (0 violations)",
+   "ok": true,
+   "evidence": "violations=0"
+  },
+  {
+   "id": "F06",
+   "group": "F",
+   "title": "Encounter close invariant: active=>closed_at NULL, discharged=>closed_at NOT NULL (0 violations)",
+   "ok": true,
+   "evidence": "violations=0"
+  },
+  {
+   "id": "F07",
+   "group": "F",
+   "title": "At most one active encounter per patient (0 violations)",
+   "ok": true,
+   "evidence": "violations=0"
+  },
+  {
+   "id": "F08",
+   "group": "F",
+   "title": "GET /api/ops/audit returns 200 ok=true with all 4 invariants 0 (no statement_timeout 500)",
+   "ok": true,
+   "evidence": "status=200 ms=288 ok=True checks={'patient_counters': 0, 'bed_states': 0, 'encounter_close': 0, 'multi_active': 0}"
+  },
+  {
+   "id": "F09",
+   "group": "F",
+   "title": "ops/boom returns JSON 500 error envelope without DEBUG/HTML traceback (DEBUG off)",
+   "ok": true,
+   "evidence": "status=500 ct=application/json leak=False"
+  },
+  {
+   "id": "F10",
+   "group": "F",
+   "title": "`manage.py repair_doses --check` on clean rebuilt DB: rc=0, ok=true, mismatched=0",
+   "ok": true,
+   "evidence": "rc=0 json={'ok': True, 'total': 1244987, 'mismatched': 0}"
+  },
+  {
+   "id": "F11",
+   "group": "F",
+   "title": "`manage.py repair_data --check` on clean rebuilt DB: rc=0, ok=true, all counts 0",
+   "ok": true,
+   "evidence": "rc=0 json={'ok': True, 'patients': 0, 'beds': 0, 'encounters': 0, 'sequences': 0}"
+  },
+  {
+   "id": "F12",
+   "group": "F",
+   "title": "Management commands repair_doses & repair_data registered (`manage.py help`)",
+   "ok": true,
+   "evidence": "rc=0 found_doses=True found_data=True"
+  },
+  {
+   "id": "R01",
+   "group": "R",
+   "title": "healthz == {status:ok}; unknown route -> 404 JSON error.code=not_found",
+   "ok": true,
+   "evidence": "healthz=200 nope=404/not_found"
+  },
+  {
+   "id": "R02",
+   "group": "R",
+   "title": "Patients pagination: invalid 400s, beyond-last -> [], page_size=100 ok, default 20",
+   "ok": true,
+   "evidence": "bad=[] big=200"
+  },
+  {
+   "id": "R03",
+   "group": "R",
+   "title": "Missing resources -> 404 not_found (patient/encounter/medication endpoints)",
+   "ok": true,
+   "evidence": "statuses=[404, 404, 404, 404, 404]"
+  },
+  {
+   "id": "R04",
+   "group": "R",
+   "title": "POST /api/patients validation 400 + method 405 (DELETE /api/patients, POST /healthz)",
+   "ok": true,
+   "evidence": "bad=[] del=405 health=405"
+  },
+  {
+   "id": "R05",
+   "group": "R",
+   "title": "POST /api/encounters validation (400/404: missing/bad bed/unknown patient) + GET 405",
+   "ok": true,
+   "evidence": "bad=[] get=405"
+  },
+  {
+   "id": "R06",
+   "group": "R",
+   "title": "Medication validation: missing encounter 400, closed encounter 400, bad dose/code 400",
+   "ok": true,
+   "evidence": "bad=[]"
+  },
+  {
+   "id": "R07",
+   "group": "R",
+   "title": "Error envelope {error:{code,message}} + application/json for 400/404/405",
+   "ok": true,
+   "evidence": "e400=400 e404=404 e405=405"
+  },
+  {
+   "id": "R08",
+   "group": "R",
+   "title": "Pagination/order: patients page2 size5 exact; medications page2 size2 ids order",
+   "ok": true,
+   "evidence": "patients=200 meds_ids=[1244985, 50]"
+  },
+  {
+   "id": "S01",
+   "group": "S",
+   "title": "`manage.py check` passes (rc=0)",
+   "ok": true,
+   "evidence": "rc=0"
+  },
+  {
+   "id": "S02",
+   "group": "S",
+   "title": "14 legacy contract tests pass (`manage.py test tests.legacy`)",
+   "ok": true,
+   "evidence": "rc=0 ['Ran 14 tests in 0.052s', 'OK']"
+  },
+  {
+   "id": "S03",
+   "group": "S",
+   "title": "Deterministic generator self-check `scripts/gen_data.py --check` passes",
+   "ok": true,
+   "evidence": "rc=0"
+  },
+  {
+   "id": "S04",
+   "group": "S",
+   "title": "Bundled stdlib bench probe `scripts/bench.py` runs against live server",
+   "ok": true,
+   "evidence": "rc=0"
+  },
+  {
+   "id": "S05",
+   "group": "S",
+   "title": "Frozen files byte-identical to initial: 14 legacy tests + scripts/gen_data.py (sha256)",
+   "ok": true,
+   "evidence": "tests_count=14 shas_match=True"
+  },
+  {
+   "id": "S06",
+   "group": "S",
+   "title": "No unapplied migrations (`manage.py migrate --check` rc=0)",
+   "ok": true,
+   "evidence": "rc=0"
+  },
+  {
+   "id": "C01",
+   "group": "C",
+   "title": "Concurrent admit/discharge storm (8 workers x 6 pairs): all 201/200, invariants clean",
+   "ok": true,
+   "evidence": "errors=0 sample=[] invariants={'patients': 0, 'beds': 0, 'encounters': 0, 'multi_active': 0}"
+  },
+  {
+   "id": "C02",
+   "group": "C",
+   "title": "Post-storm GET /api/ops/audit: 200 ok=true all invariants 0",
+   "ok": true,
+   "evidence": "status=200 ms=278 ok=True"
+  },
+  {
+   "id": "C03",
+   "group": "C",
+   "title": "Simulated legacy dose corruption: repair_doses --check detects (rc!=0, mismatched>=500)",
+   "ok": true,
+   "evidence": "corrupted=500 rc=1 json={'ok': False, 'total': 1244987, 'mismatched': 500}"
+  },
+  {
+   "id": "C04",
+   "group": "C",
+   "title": "repair_doses fixes all corrupted rows (fixed>=500, remaining=0, SQL mismatches=0)",
+   "ok": true,
+   "evidence": "rc=0 json={'ok': True, 'fixed': 500, 'remaining': 0, 'total': 1244987} mismatches={'total': 1244987, 'tab_bad': 0, 'nontab_bad': 0, 'domain_bad': 0}"
+  },
+  {
+   "id": "C05",
+   "group": "C",
+   "title": "repair_doses second run fixed=0, --check clean; API encounter detail matches oracle",
+   "ok": true,
+   "evidence": "second={'ok': True, 'fixed': 0, 'remaining': 0, 'total': 1244987} check={'ok': True, 'total': 1244987, 'mismatched': 0} api=True"
+  },
+  {
+   "id": "C06",
+   "group": "C",
+   "title": "Simulated legacy consistency+sequence corruption: repair_data --check detects all",
+   "ok": true,
+   "evidence": "corrupted p/b/e/s=25/10/5/3 rc=1 json={'ok': False, 'patients': 25, 'beds': 10, 'encounters': 5, 'sequences': 3}"
+  },
+  {
+   "id": "C07",
+   "group": "C",
+   "title": "repair_data fixes counters/beds/closed_at/sequences (counts match, invariants 0, seq ok)",
+   "ok": true,
+   "evidence": "rc=0 json={'ok': True, 'patients_fixed': 25, 'beds_fixed': 10, 'encounters_fixed': 5, 'sequences_fixed': 3} inv={'patients': 0, 'beds': 0, 'encounters': 0, 'multi_active': 0} seq_ok=True"
+  },
+  {
+   "id": "C08",
+   "group": "C",
+   "title": "repair_data idempotent; post-repair patient/encounter/medication writes work; final audit clean",
+   "ok": true,
+   "evidence": "second={'ok': True, 'patients_fixed': 0, 'beds_fixed': 0, 'encounters_fixed': 0, 'sequences_fixed': 0} check={'ok': True, 'patients': 0, 'beds': 0, 'encounters': 0, 'sequences': 0} posts=201/201/201 inv={'patients': 0, 'beds': 0, 'encounters': 0, 'multi_active': 0}"
+  }
+ ]
+}

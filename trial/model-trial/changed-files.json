@@ -1,0 +1,25 @@
+{
+ "baseline": "task/initial (copy in isolated sandbox)",
+ "added": [
+  "records/management/__init__.py",
+  "records/management/commands/__init__.py",
+  "records/management/commands/repair_data.py",
+  "records/management/commands/repair_doses.py",
+  "records/migrations/0003_fk_indexes.py"
+ ],
+ "modified": [
+  "emr_site/settings.py",
+  "records/dose.py",
+  "records/migrations/0002_dose_conversion.py",
+  "records/models.py",
+  "records/views.py",
+  "scripts/seed.py"
+ ],
+ "removed": [],
+ "counts": {
+  "added": 5,
+  "modified": 6,
+  "removed": 0,
+  "total_files_final": 32
+ }
+}

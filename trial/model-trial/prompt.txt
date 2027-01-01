@@ -1,0 +1,17 @@
+你是本次「独立模型试做（independent model trial）」的解题模型，上下文全新，独立完成以下 Harbor 任务。
+
+工作沙箱：C:/Users/17893/AppData/Local/Temp/opencode/trials/17774/model-trial-1
+- instruction.md：Harbor 指令
+- task/TASK.md：完整规格（唯一契约来源，先通读）
+- task/docs/BASELINE.md、task/docs/DIAGNOSIS.md、task/docs/repro.md：故障基线、诊断与复现说明
+- workspace/：task/initial 的副本（待修复的安泰医疗 EMR Django 工程，已 git init，基线 commit）
+
+任务：完成 instruction.md 与 task/TASK.md 描述的《医疗 EMR·故障诊断与恢复》——在保持 8 个 HTTP API 契约与 14 条遗留契约测试（workspace/tests/legacy/test_contracts.py 必须逐字节不变）的前提下，修复升级窗口引入的故障：剂量换算与迁移 0002、seed 序列推进与数据一致性、入院/出院死锁与患者/床位冗余列维护、DEBUG/statement_timeout 配置、三个外键索引，并提供幂等管理命令 repair_doses / repair_data（支持 --check 与单行 JSON 摘要）。尽可能满足题面要求与 56 项判分检查（G/E/F/R/S/C 六组；判分器不在沙箱内，不要去找）。
+
+环境与限制（重要）：
+1. 只允许读写沙箱目录（C:/Users/17893/AppData/Local/Temp/opencode/trials/17774/model-trial-1）；不要访问沙箱外任何路径，不要读取/寻找 build、solution、verifier、oracle、其它订单等答案/判分器路径（沙箱里没有）。
+2. 禁止联网与外部服务；禁止安装新依赖；只允许 Python 标准库、Django 5.2.20、psycopg 3.3.11 与本地 PostgreSQL 16.10。
+3. 可使用本地 PostgreSQL 127.0.0.1:54330（user postgres，trust）。只允许创建/使用你自己的库名 emr_trial_17774_*，结束时删除你创建的数据库；不要碰其它数据库。建议环境变量：EMR_DB_HOST=127.0.0.1 EMR_DB_PORT=54330 EMR_DB_USER=postgres EMR_DB_PASSWORD= EMR_DB_NAME=emr_trial_17774_dev（Python 用 C:\Users\17893\AppData\Local\Temp\opencode\venv312\Scripts\python.exe -X utf8）。
+4. 不得修改 workspace/tests/legacy/test_contracts.py 与 workspace/scripts/gen_data.py（必须逐字节不变）；不得降低 scripts/seed.py 默认 full 规模（25,000 患者/124,498 就诊/1,244,984 医嘱）。
+5. 时间预算约 45 分钟；请自主规划、先阅读再动手，尽量多完成，最后在 workspace/ 留下可被官方判分器直接检查的修复结果。
+
