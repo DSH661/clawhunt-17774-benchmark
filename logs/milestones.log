@@ -1,0 +1,7 @@
+milestones run started 2027-01-02 01:40:28
+[PASS] M1 rc=0 0.0s :: [M1] PASS :: baseline diagnosis & docs | {"docs": true, "initial_snapshot_broken": true}
+[PASS] M2 rc=0 0.0s :: [M2] PASS :: dose + migrations + seed | {"dose": true, "migrations": true, "seed": true}
+[PASS] M3 rc=0 0.9s :: [M3] PASS :: views/settings/repair commands + legacy tests | {"views": true, "settings": true, "commands": true, "legacy_tests": true}
+[PASS] M4 rc=0 0.0s :: [M4] PASS :: verifier + discrimination + mutation | {"ref": {"total": 56, "passed": 56, "failed": 0, "overall": "PASS", "groups": {"G": {"passed": 12, "failed": 0, "total": 12}, "E": {"passed": 10, "failed": 0, "total": 10}, "F": {"passed": 12, "failed": 0, "total": 12}, "R": {"passed": 8, "failed": 0, "total": 8}, "S": {"passed": 6, "failed": 0, "total": 6}, "C": {"passed": 8, "failed": 0, "total": 8}}}, "starter": {"total": 56, "passed": 24, "fai
+[PASS] M5 rc=0 20.8s :: [M5] PASS :: real verifier small 56/56 on reference | {"rc": 0, "passed": 56, "failed": 0}
+milestones: 5/5 checkpoints OK

@@ -1,0 +1,16 @@
+# python manage.py test tests.legacy -v 1  (solution/reference, fresh test DB)
+Found 14 test(s).
+System check identified no issues (0 silenced).
+Creating test database for alias 'default'...
+
+..............
+----------------------------------------------------------------------
+Ran 14 tests in 0.045s
+
+OK
+Destroying test database for alias 'default'...
+
+
+# python scripts/gen_data.py --check
+digest(scale=full) = 69d7ec9cb698d77ac198ee9ed8caac8cb37bb96ae10c8bc4354de5625cfae876
+gen_data --check OK (deterministic digest 69d7ec9cb698d77a)

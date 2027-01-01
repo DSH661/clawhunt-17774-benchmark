@@ -1,0 +1,9 @@
+# python scripts/bench.py --base http://127.0.0.1:56707 --samples 5 --storm (solution/reference full DB)
+healthz status=200 ms=32.2
+POST /api/patients status=201 (F1 症状：故障快照应为 500 duplicate key)
+GET /api/ops/audit status=200 ms=300.5 (F4 症状：statement_timeout=350 下应为 500)
+GET /api/ops/boom status=500 body_prefix={"error": {"code": "server_error", "message": "internal serv (F4 症状：DEBUG 堆栈页)
+patients list p1 s20               p50=   62.4 p95=   66.2 max=   66.2 errors=0
+patient detail 12345               p50=   58.2 p95=   62.8 max=   62.8 errors=0
+patient encounters 12345           p50=   61.5 p95=   65.0 max=   65.0 errors=0
+deadlock storm: workers=8 ops=200 errors=0 (F3 症状：故障快照应 >0)

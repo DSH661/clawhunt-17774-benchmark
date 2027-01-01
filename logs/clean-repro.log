@@ -1,0 +1,9 @@
+clean-repro started 2027-01-02 01:40:50 (source=C:\Users\17893\AppData\Local\Temp\opencode\build\17774\pkg)
+fresh copy: C:\Users\17893\AppData\Local\Temp\emr17774_clean_4_dwqbyp\pkg (154 files, no __pycache__/.work)
+hygiene: 154 files checked, issues=[]
+legacy tests (reference): rc=0 ['Ran 14 tests in 0.048s']
+legacy tests (initial, expected FAIL 6): rc=1 ['Ran 14 tests in 0.040s', 'FAILED (failures=6)']
+gen_data --check: rc=0 ['gen_data --check OK (deterministic digest 69d7ec9cb698d77a)']
+git apply reference-solution.patch + byte compare: rc=0 mismatches=[]
+verifier small-scale on reference: rc=0 56/56 passed
+clean-repro: OK (26.3s)

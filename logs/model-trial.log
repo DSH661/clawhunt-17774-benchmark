@@ -1,0 +1,11 @@
+# verifier on trial/model-trial/workspace-final (full scale)
+[01:36:51] setup: db emr_v_49404_4001 + copy + migrate + seed (full) ...
+[01:37:04] setup done (seed 11.6s); running 56 checks ...
+[01:37:05] group G done in 0.9s (12 checks so far)
+[01:37:06] group E done in 1.7s (22 checks so far)
+[01:37:08] group F done in 2.1s (34 checks so far)
+[01:37:10] group R done in 1.5s (42 checks so far)
+[01:37:16] group S done in 6.6s (48 checks so far)
+[01:37:27] group C done in 10.3s (56 checks so far)
+groups: G=12/12 E=10/10 F=12/12 R=8/8 S=6/6 C=8/8
+TOTAL 56/56 passed, 0 failed (56 checks) in 36.0s -> model-trial-report.json
