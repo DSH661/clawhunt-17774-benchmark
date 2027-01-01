@@ -1,0 +1,118 @@
+{
+ "task_id": "17774",
+ "title": "医疗 EMR·故障诊断与恢复 — 里程碑拆解与依赖图",
+ "milestones": [
+  {
+   "id": "M1",
+   "title": "基线复现与根因定位",
+   "goal": "在原生 PostgreSQL 16.10 上跑通 initial 的 migrate+seed+legacy tests+bench，记录 6 类故障的可观测症状、真实计数与不变式违反数。",
+   "depends_on": [],
+   "deliverables": [
+    "task/docs/BASELINE.md",
+    "task/docs/DIAGNOSIS.md",
+    "task/docs/repro.md",
+    "logs/bench.log"
+   ],
+   "checkpoint": "milestones/checkpoints/checkpoint_m1.py",
+   "done_when": "文档含真实数字（498,002 个 TAB 错误行、D1/D2/D3 违反数、initial 24/56）且 initial 源码仍为故障快照"
+  },
+  {
+   "id": "M2",
+   "title": "剂量换算、迁移与数据导入修复",
+   "goal": "修正 convert_dose 与迁移 0002；新增 0003 修复历史剂量并建 3 个外键索引；修复 seed.py：生成器物化、无 D1/D2 注入、D3 closed_at 修复、4 表序列 setval。",
+   "depends_on": [
+    "M1"
+   ],
+   "deliverables": [
+    "solution/reference/records/dose.py",
+    "solution/reference/records/migrations/0002_dose_conversion.py",
+    "solution/reference/records/migrations/0003_core_indexes.py",
+    "solution/reference/scripts/seed.py"
+   ],
+   "checkpoint": "milestones/checkpoints/checkpoint_m2.py",
+   "done_when": "静态检查通过且新库 seed 后 TAB/非 TAB 剂量与序列全正确"
+  },
+  {
+   "id": "M3",
+   "title": "并发/一致性/配置修复与恢复命令",
+   "goal": "修复入院/出院锁顺序与冗余列同步（F3/F6）；DEBUG 环境变量化并移除 statement_timeout（F4）；实现幂等 repair_doses / repair_data（--check + JSON 摘要 + 序列修复）。",
+   "depends_on": [
+    "M2"
+   ],
+   "deliverables": [
+    "solution/reference/records/views.py",
+    "solution/reference/emr_site/settings.py",
+    "solution/reference/records/management/commands/repair_doses.py",
+    "solution/reference/records/management/commands/repair_data.py"
+   ],
+   "checkpoint": "milestones/checkpoints/checkpoint_m3.py",
+   "done_when": "静态检查通过且 14 条遗留测试参考解全过"
+  },
+  {
+   "id": "M4",
+   "title": "独立判分、判别变体与变异测试",
+   "goal": "verifier 56 项在 reference 全过、initial 按设计失败；9 个变体（ALT 过 + S1–S8 命中 must_fail）；12 个变异体全部 killed。",
+   "depends_on": [
+    "M3"
+   ],
+   "deliverables": [
+    "verifier/report.json",
+    "verifier/starter-report.json",
+    "verifier/discrimination-report.json",
+    "verifier/mutation-report.json",
+    "logs/verifier-reference.log",
+    "logs/verifier-starter.log",
+    "logs/discrimination.log",
+    "logs/mutation.log"
+   ],
+   "checkpoint": "milestones/checkpoints/checkpoint_m4.py",
+   "done_when": "reference 56/56、initial 24/56 与设计失败集一致、discrimination ALL OK、mutation 12/12 killed"
+  },
+  {
+   "id": "M5",
+   "title": "独立模型试做、文档溯源与题包冻结",
+   "goal": "完成真实独立模型试做与反作弊扫描；补齐 README/LICENSE/SOURCES/THIRD-PARTY/UNIQUENESS/rubric/records；clean-repro；check_package 4/4 + MANIFEST 不动点。",
+   "depends_on": [
+    "M4"
+   ],
+   "deliverables": [
+    "trial/model-trial/",
+    "audit/ANTI_CHEAT.md",
+    "audit/anti_cheat_checks.json",
+    "records/timeline.json",
+    "records/tokens.json",
+    "MANIFEST.sha256",
+    "package-report.json"
+   ],
+   "checkpoint": "milestones/checkpoints/checkpoint_m5.py",
+   "done_when": "checkpoint M5 实跑 verifier small 参考解 56/56；check_package --no-write 4/4 + manifest ok"
+  }
+ ],
+ "dag": {
+  "nodes": [
+   "M1",
+   "M2",
+   "M3",
+   "M4",
+   "M5"
+  ],
+  "edges": [
+   [
+    "M1",
+    "M2"
+   ],
+   [
+    "M2",
+    "M3"
+   ],
+   [
+    "M3",
+    "M4"
+   ],
+   [
+    "M4",
+    "M5"
+   ]
+  ]
+ }
+}
